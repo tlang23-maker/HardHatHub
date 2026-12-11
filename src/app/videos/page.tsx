@@ -1,4 +1,4 @@
-import VideoFeed from "@/components/VideoFeed";
+import VideoFeed from "../../components/VideoFeed";
 
 export const metadata = {
   title: "Construction Videos | HardHatHub",
