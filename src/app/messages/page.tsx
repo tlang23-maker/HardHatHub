@@ -66,6 +66,13 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (!user) return;
+    const target = new URLSearchParams(window.location.search).get("to");
+    if (!target) return;
+    (async () => { const { data, error } = await db().from("profiles").select("id,full_name,trade,company,location").eq("id", target).maybeSingle(); if (error) { setError(error.message); return; } if (data && data.id !== user.id) { setPeople([data as Profile]); setActiveId(data.id); } })();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
     const timer = setInterval(() => loadMessages(user.id).catch((e: any) => setError(e.message)), 6000);
     return () => clearInterval(timer);
   }, [user, loadMessages]);
