@@ -8,9 +8,8 @@ type Job = {
   id: string; posted_by: string; title: string; company_name: string; trade: string | null;
   location: string; employment_type: string; pay_range: string | null; description: string;
   contact_email: string; apply_url: string | null; status: string; created_at: string;
-  profiles?: { full_name?: string } | { full_name?: string }[] | null;
 };
-type Application = { id: string; job_id: string; applicant_id: string; message: string; created_at: string; profiles?: { full_name?: string; trade?: string; company?: string } | null };
+type Application = { id: string; job_id: string; applicant_id: string; message: string; created_at: string };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 let supabase: SupabaseClient | null = null;
@@ -21,7 +20,6 @@ function db() {
 }
 const types = ["Full-time", "Part-time", "Contract", "Temporary", "Internship", "Apprenticeship"];
 const dateLabel = (value: string) => new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
-const normalize = (value: Job) => ({ ...value, profiles: Array.isArray(value.profiles) ? value.profiles[0] || null : value.profiles });
 
 export default function JobsPage() {
   const [user, setUser] = useState<any>(null);
@@ -42,13 +40,13 @@ export default function JobsPage() {
 
   const load = useCallback(async (uid?: string) => {
     const { data, error } = await db().from("jobs")
-      .select("id,posted_by,title,company_name,trade,location,employment_type,pay_range,description,contact_email,apply_url,status,created_at,profiles:profiles!jobs_posted_by_fkey(full_name)")
+      .select("id,posted_by,title,company_name,trade,location,employment_type,pay_range,description,contact_email,apply_url,status,created_at")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    setJobs(((data || []) as Job[]).map(normalize));
+    setJobs((data || []) as Job[]);
     if (uid) {
       const { data: mine, error: appError } = await db().from("job_applications")
-        .select("id,job_id,applicant_id,message,created_at,profiles:profiles!job_applications_applicant_id_fkey(full_name,trade,company)")
+        .select("id,job_id,applicant_id,message,created_at")
         .in("job_id", ((data || []) as Job[]).filter(j => j.posted_by === uid).map(j => j.id).length ? ((data || []) as Job[]).filter(j => j.posted_by === uid).map(j => j.id) : ["00000000-0000-0000-0000-000000000000"])
         .order("created_at", { ascending: false });
       if (appError) throw appError;
@@ -115,7 +113,7 @@ export default function JobsPage() {
   };
 
   return <main style={{ minHeight: "100vh", background: "#f3f5f7", color: "#18232e", fontFamily: "Arial, sans-serif" }}>
-    <header style={{ background: "#17232e", color: "white", borderBottom: "4px solid #f28c28", padding: "15px max(20px, calc((100vw - 1120px)/2)", display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
+    <header style={{ background: "#17232e", color: "white", borderBottom: "4px solid #f28c28", padding: "15px max(20px, calc((100vw - 1120px)/2))", display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
       <Link href="/" style={{ fontSize: 22, fontWeight: 900 }}>HARDHAT<span style={{ color: "#f28c28" }}>HUB</span></Link>
       <nav style={{ display: "flex", gap: 18, fontSize: 14 }}><Link href="/">Feed</Link><Link href="/videos">Videos</Link><Link href="/jobs" style={{ color: "#ffbd79" }}>Jobs</Link><Link href="/communities">Communities</Link><Link href="/profile">Profile</Link></nav>
       <span style={{ marginLeft: "auto", fontSize: 13, color: "#d6dde3" }}>{user ? "Signed in" : "Open to everyone"}</span>
@@ -153,7 +151,7 @@ export default function JobsPage() {
           </div>
           <p style={{ lineHeight: 1.65, whiteSpace: "pre-wrap" }}>{job.description}</p>
           <div style={{ borderTop: "1px solid #edf0f2", paddingTop: 13, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 12, color: "#75818b" }}>
-            <span>Posted {dateLabel(job.created_at)} by {job.profiles?.full_name || "HardHatHub member"}</span>
+            <span>Posted {dateLabel(job.created_at)} by {"HardHatHub member"}</span>
             {mine ? <><strong>{applicants.length} application{applicants.length === 1 ? "" : "s"}</strong>{job.status === "open" && <button onClick={() => closeJob(job)} style={secondary}>Close listing</button>}</> : job.status === "open" && <button onClick={() => { setApplyingTo(applyingTo === job.id ? null : job.id); setMessage(""); }} style={primary}>Apply / contact</button>}
             {job.apply_url && <a href={job.apply_url} target="_blank" rel="noreferrer" style={link}>External application ↗</a>}
             <a href={"mailto:" + job.contact_email} style={link}>Contact employer</a>
@@ -161,7 +159,7 @@ export default function JobsPage() {
           {applyingTo === job.id && !mine && <div style={{ marginTop: 15, padding: 15, background: "#f7f9fa", borderRadius: 9 }}>
             {!user ? <p>Sign in on your <Link href="/profile" style={link}>profile page</Link> before applying.</p> : <><label style={label}>Message to the employer<textarea minLength={10} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} placeholder="Introduce yourself and explain why you're interested…" style={{ ...field, minHeight: 95 }} /></label><button disabled={busy || message.trim().length < 10} onClick={() => apply(job.id)} style={primary}>{busy ? "Sending…" : "Send application"}</button></>}
           </div>}
-          {mine && applicants.length > 0 && <div style={{ marginTop: 14, padding: 14, background: "#f7f9fa", borderRadius: 9 }}><strong>Applicants</strong>{applicants.map(a => <div key={a.id} style={{ borderTop: "1px solid #e5eaed", marginTop: 9, paddingTop: 9 }}><b>{a.profiles?.full_name || "Member"}</b><div style={{ color: "#75818b", fontSize: 12 }}>{[a.profiles?.trade, a.profiles?.company].filter(Boolean).join(" · ")}</div><p style={{ margin: "7px 0", whiteSpace: "pre-wrap" }}>{a.message}</p><small style={{ color: "#75818b" }}>{dateLabel(a.created_at)}</small></div>)}</div>}
+          {mine && applicants.length > 0 && <div style={{ marginTop: 14, padding: 14, background: "#f7f9fa", borderRadius: 9 }}><strong>Applicants</strong>{applicants.map(a => <div key={a.id} style={{ borderTop: "1px solid #e5eaed", marginTop: 9, paddingTop: 9 }}><b>HardHatHub member</b><p style={{ margin: "7px 0", whiteSpace: "pre-wrap" }}>{a.message}</p><small style={{ color: "#75818b" }}>{dateLabel(a.created_at)}</small></div>)}</div>}
         </article>;
       })}
       <p style={{ textAlign: "center", color: "#87929b", fontSize: 12, padding: 20 }}>HardHatHub · Connecting every part of construction.</p>
